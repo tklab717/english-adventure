@@ -1,0 +1,141 @@
+/* やさしいパステル・大きなタップ領域（iPad 前提） */
+:root {
+  --bg: #fff7fa;
+  --card: #ffffff;
+  --ink: #4a3540;
+  --quiet: #9a8590;
+  --pink: #ff8fb1;
+  --pink-soft: #ffe3ec;
+  --mint: #7fd8be;
+  --mint-soft: #e2f7f0;
+  --yellow: #ffd66b;
+  --red: #ff7b7b;
+  --radius: 24px;
+  --shadow: 0 6px 0 rgba(74, 53, 64, 0.08);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", "Rounded Mplus 1c", "Arial Rounded MT Bold", sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button { font: inherit; color: inherit; border: none; cursor: pointer; }
+
+.app {
+  max-width: 900px;
+  margin: 0 auto;
+  min-height: 100%;
+  padding: max(20px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+
+h1 { font-size: 26px; margin: 0; }
+h2 { font-size: 20px; margin: 0 0 12px; }
+h2 small { color: var(--quiet); font-weight: normal; font-size: 15px; margin-left: 8px; }
+.hint { color: var(--quiet); font-size: 15px; }
+.notice { background: var(--pink-soft); border-radius: 16px; padding: 14px 18px; text-align: center; }
+
+.card { background: var(--card); border-radius: var(--radius); padding: 20px 22px; margin: 16px 0; box-shadow: var(--shadow); }
+.row-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* ホーム */
+.hero { display: flex; align-items: center; gap: 16px; margin: 8px 0 4px; }
+.mimi { font-size: 88px; animation: float 3s ease-in-out infinite; }
+.bubble { background: var(--card); padding: 16px 22px; border-radius: 24px 24px 24px 6px; font-size: 22px; box-shadow: var(--shadow); }
+.flower { font-size: 34px; }
+.sticker { font-size: 38px; }
+.sticker.big { font-size: 80px; display: block; margin-top: 8px; animation: pop .6s ease; }
+.scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.scene-card {
+  background: var(--pink-soft); border-radius: var(--radius); padding: 24px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; box-shadow: var(--shadow);
+}
+.scene-card:active { transform: scale(.97); }
+.scene-icon { font-size: 72px; }
+.scene-en { font-size: 26px; font-weight: 700; }
+.scene-ja { color: var(--quiet); }
+.footer { text-align: center; margin-top: 24px; }
+.link { background: none; color: var(--quiet); text-decoration: underline; padding: 12px; }
+
+/* 共通の上部バー */
+.topbar { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; min-height: 56px; }
+.back { background: var(--card); border-radius: 999px; padding: 12px 20px; box-shadow: var(--shadow); font-size: 18px; }
+
+/* レベルえらび */
+.stage-title { margin-top: 20px; }
+.levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.level {
+  position: relative; text-align: left; background: var(--card); border-radius: var(--radius);
+  padding: 18px; min-height: 150px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow);
+  border: 3px solid var(--pink);
+}
+.level.stage2 { border-color: var(--mint); }
+.level.locked { opacity: .45; border-style: dashed; }
+.lv { font-size: 15px; color: var(--quiet); }
+.lv-name { font-size: 22px; font-weight: 700; }
+.lv-desc { font-size: 15px; color: var(--quiet); }
+.bar { margin-top: auto; height: 10px; background: var(--pink-soft); border-radius: 999px; overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--pink); border-radius: 999px; }
+.badge { position: absolute; top: 14px; right: 14px; font-size: 14px; color: var(--quiet); }
+
+/* ゲーム */
+.dots { display: flex; gap: 10px; }
+.dot { width: 16px; height: 16px; border-radius: 50%; background: var(--pink-soft); }
+.dot.done { background: var(--pink); }
+.dot.now { background: var(--yellow); transform: scale(1.3); }
+.prompt { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 16px 0 28px; }
+.speaker { background: var(--yellow); border-radius: 999px; width: 76px; height: 76px; font-size: 36px; box-shadow: var(--shadow); }
+.speaker.big { width: 130px; height: 130px; font-size: 64px; }
+.speaker:active { transform: scale(.94); }
+.picture { font-size: 120px; line-height: 1; }
+.word { font-size: 84px; font-weight: 700; letter-spacing: 2px; font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", sans-serif; }
+.ask { font-size: 22px; color: var(--quiet); margin: 0; }
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.choice {
+  background: var(--card); border-radius: 28px; aspect-ratio: 1; font-size: 96px;
+  box-shadow: var(--shadow); border: 4px solid transparent; transition: transform .15s;
+}
+.choice.letter { font-size: 104px; font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", sans-serif; }
+.choice:active { transform: scale(.96); }
+.choice.correct { border-color: var(--mint); background: var(--mint-soft); animation: pop .5s ease; }
+.choice.wrong { animation: shake .4s ease; opacity: .35; }
+.choice.glow { border-color: var(--yellow); animation: glow 1s ease-in-out infinite; }
+.mimi-small { position: fixed; right: 24px; bottom: max(20px, env(safe-area-inset-bottom)); font-size: 64px; }
+.mimi-small.jump { animation: jump .6s ease; }
+
+/* 結果 */
+.result { text-align: center; padding-top: 40px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.stars { font-size: 64px; }
+.stars .dim { opacity: .2; }
+.praise { font-size: 40px; font-weight: 700; margin: 0; }
+.got { font-size: 22px; }
+.unlock { font-size: 22px; background: var(--mint-soft); padding: 12px 20px; border-radius: 16px; }
+.primary, .secondary, .danger { border-radius: 999px; padding: 16px 36px; font-size: 22px; box-shadow: var(--shadow); }
+.primary { background: var(--pink); color: #fff; }
+.secondary { background: var(--card); }
+.danger { background: var(--card); color: var(--red); font-size: 16px; padding: 10px 20px; }
+
+/* おうちのひと */
+.gate { text-align: center; font-size: 32px; }
+.gate input { font-size: 32px; width: 140px; text-align: center; padding: 10px; border-radius: 14px; border: 2px solid var(--pink-soft); margin: 0 12px 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 16px; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--pink-soft); }
+select { font-size: 18px; padding: 6px 10px; border-radius: 10px; }
+.card ul { margin: 0; padding-left: 20px; line-height: 1.8; }
+
+@keyframes float { 50% { transform: translateY(-8px); } }
+@keyframes pop { 0% { transform: scale(.8); } 60% { transform: scale(1.1); } 100% { transform: scale(1); } }
+@keyframes shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+@keyframes glow { 50% { box-shadow: 0 0 0 10px rgba(255, 214, 107, .5); } }
+@keyframes jump { 50% { transform: translateY(-40px) rotate(-10deg); } }
+
+@media (max-width: 600px) {
+  .choice { font-size: 64px; }
+  .choice.letter { font-size: 72px; }
+  .word { font-size: 56px; }
+  .picture { font-size: 90px; }
+}

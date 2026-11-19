@@ -1,0 +1,12 @@
+{
+  "name": "English Adventure",
+  "short_name": "English",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fff7fa",
+  "theme_color": "#ffe9f0",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
