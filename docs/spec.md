@@ -33,6 +33,24 @@
 - 出題順：期限が来た復習（box の小さい順） → 新しい単語 → 残りからランダム
 - 1セッション5問、1日の上限は初期値3回（おうちのひと画面で変更可）
 
+## ミミのあいさつ（js/greeting.js・data/greetings.js）
+
+その日はじめて開いたとき、ホームの前に表示する。毎日開く理由をつくるのが目的。
+
+1. 「💌 ミミから メッセージ！」をタップ（iPad は最初のタップがないと音が出ないため）
+2. ミミが1行ずつ話す（英語は英語の声、日本語はミミの声）
+   - あいさつ：時間帯で Good morning / Hello / Good evening ＋ 呼び名
+   - ほめる：はじめての日／連続日数／間があいた日（責めない言い方）
+   - 節目（遊んだ日の合計 3・7・14・30・50・100・200・365日）：スペシャルステッカー
+   - ふりかえり：前回遊んだ単語の絵を見せ、2秒待ってから英語で答え
+   - きょうのひとこと：日付で決まる表現（家族みんな同じ）。「パパや ママに いってみてね」
+   - しめくくり
+3. 「あそびにいく！」でホームへ（「とばす」もあり）
+
+- 1日1回（`greetedOn`）。ホームのミミをタップすると見直せる（節目ステッカーは出ない）
+- おうちのひと画面で ON/OFF と呼び名（英語・日本語）を変更できる
+- セリフは data/greetings.js に追加するだけで増やせる
+
 ## データ形式（data/scenes.js）
 
 ```js
@@ -52,12 +70,14 @@
 ```js
 {
   version: 1,
-  cards: { 'breakfast:1:apple': { box, due: 'YYYY-MM-DD', firstTry, miss } },
+  cards: { 'breakfast:1:apple': { box, due: 'YYYY-MM-DD', firstTry, miss, lastSeen: 'YYYY-MM-DD' } },
   unlocked: { breakfast: 2 },
   days: ['YYYY-MM-DD'],
   sessionsByDay: { 'YYYY-MM-DD': 2 },
   stickers: ['🌸'],
-  settings: { dailyLimit: 3, questionsPerSession: 5 }
+  greetedOn: 'YYYY-MM-DD',
+  milestones: [7],
+  settings: { dailyLimit: 3, questionsPerSession: 5, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
 }
 ```
 

@@ -21,7 +21,7 @@ window.EA = window.EA || {};
 
   // ---------- 画面 ----------
   function render() {
-    const screens = { home, levels, game: gameScreen, result, parentGate, parent };
+    const screens = { home, levels, game: gameScreen, result, parentGate, parent, greeting };
     app.innerHTML = screens[view.name]();
     app.scrollTop = 0;
     if (view.name === 'game') onQuestionShown();
@@ -39,7 +39,7 @@ window.EA = window.EA || {};
       </button>`).join('');
     return `
       <header class="hero">
-        <div class="mimi">🐰</div>
+        <button class="mimi" data-action="replay-greeting" aria-label="ミミのあいさつ">🐰</button>
         <div class="bubble">Hello! いっしょに あそぼう！</div>
       </header>
       <section class="card">
@@ -119,6 +119,77 @@ window.EA = window.EA || {};
       </div>`;
   }
 
+  // ミミのあいさつ。iPad は最初のタップがないと音が出ないので、まず「おてがみ」をタップしてもらう
+  function greeting() {
+    if (!view.started) {
+      return `
+        <div class="greet">
+          <div class="mimi-big">🐰</div>
+          <button class="envelope" data-action="greet-start">
+            <span class="env-icon">💌</span>
+            <span class="env-title">ミミから メッセージ！</span>
+            <span class="env-sub">タップしてね</span>
+          </button>
+        </div>`;
+    }
+    const lines = view.lines.map((l, i) => `
+      <p class="gline ${l.lang}" data-i="${i}">
+        ${l.emoji ? `<span class="g-emoji">${l.emoji}</span>` : ''}
+        <span class="g-text">${esc(l.text)}</span>
+        ${l.sub ? `<span class="g-sub">${esc(l.sub)}</span>` : ''}
+        ${l.stickerEmoji ? `<span class="sticker big">${l.stickerEmoji}</span>` : ''}
+      </p>`).join('');
+    return `
+      <div class="greet started">
+        <div class="mimi-big" id="greet-mimi">🐰</div>
+        <div class="greet-lines">${lines}</div>
+        <button class="primary go" id="greet-go" data-action="greet-done">あそびにいく！</button>
+        <button class="link skip" data-action="greet-done">とばす</button>
+      </div>`;
+  }
+
+  let greetToken = 0;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function startGreeting() {
+    const replay = !!view.replay;
+    const g = EA.greeting.build({ replay });
+    if (!replay) {
+      P.markGreeted();
+      if (g.milestone) {
+        const line = g.lines.find(l => l.sticker);
+        if (line) line.stickerEmoji = P.claimMilestone(g.milestone);
+      }
+    }
+    view = { name: 'greeting', started: true, lines: g.lines, replay };
+    render();
+    runGreeting(g.lines); // クリック処理の中で最初の1行を話し始める（iOS の音声制限対策）
+  }
+
+  async function runGreeting(lines) {
+    const my = ++greetToken;
+    const mimi = () => document.getElementById('greet-mimi');
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (l.pauseBefore) { await sleep(l.pauseBefore); if (my !== greetToken) return; }
+      const el = app.querySelector(`.gline[data-i="${i}"]`);
+      el?.classList.add('show');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      mimi()?.classList.add('talking');
+      await S.speakLine(l);
+      if (my !== greetToken) return;
+      mimi()?.classList.remove('talking');
+      await sleep(350);
+    }
+    document.getElementById('greet-go')?.classList.add('show');
+  }
+
+  function endGreeting() {
+    greetToken++;
+    S.stop();
+    go('home');
+  }
+
   function parentGate() {
     return `
       <div class="topbar"><button class="back" data-action="home">← もどる</button><h1>おうちのひとへ</h1></div>
@@ -158,6 +229,11 @@ window.EA = window.EA || {};
       <section class="card">
         <h2>設定</h2>
         <label>1日の上限 <select data-action="limit">${limitOptions}</select></label>
+        <h3>ミミのあいさつ</h3>
+        <label class="check"><input type="checkbox" data-action="set-greeting" ${st.settings.greeting !== false ? 'checked' : ''}> 1日のはじめにミミがあいさつする</label>
+        <label>呼び名（英語） <input type="text" data-action="set-name" value="${esc(st.settings.childName)}"></label>
+        <label>呼び名（日本語） <input type="text" data-action="set-name-ja" value="${esc(st.settings.childNameJa)}"></label>
+        <p><button class="secondary small" data-action="replay-greeting">あいさつを見てみる</button></p>
         <p><button class="danger" data-action="reset">記録をリセット</button></p>
       </section>`;
   }
@@ -246,13 +322,22 @@ window.EA = window.EA || {};
       const v = Number(document.getElementById('gate-input').value);
       if (v === view.a + view.b) go('parent'); else go('home');
     }
+    else if (a === 'greet-start') startGreeting();
+    else if (a === 'greet-done') endGreeting();
+    else if (a === 'replay-greeting') go('greeting', { replay: true });
     else if (a === 'reset') {
       if (confirm('すべての記録を消します。よろしいですか？')) { P.reset(); go('parent'); }
     }
   });
   app.addEventListener('change', e => {
-    if (e.target.dataset.action === 'limit') P.setSetting('dailyLimit', Number(e.target.value));
+    const a = e.target.dataset.action;
+    if (a === 'limit') P.setSetting('dailyLimit', Number(e.target.value));
+    else if (a === 'set-greeting') P.setSetting('greeting', e.target.checked);
+    else if (a === 'set-name') P.setSetting('childName', e.target.value.trim());
+    else if (a === 'set-name-ja') P.setSetting('childNameJa', e.target.value.trim());
   });
 
+  // その日はじめて開いたら、ミミのあいさつから
+  if (P.needsGreeting()) view = { name: 'greeting' };
   render();
 })();

@@ -15,7 +15,9 @@ EA.progress = (() => {
     days: [],           // 遊んだ日（YYYY-MM-DD）
     sessionsByDay: {},  // 日付 -> 回数
     stickers: [],
-    settings: { dailyLimit: 3, questionsPerSession: 5 }
+    greetedOn: null,    // あいさつを見た日
+    milestones: [],     // もらった節目ステッカー（日数）
+    settings: { dailyLimit: 3, questionsPerSession: 5, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
   });
 
   let state = load();
@@ -71,6 +73,7 @@ EA.progress = (() => {
     if (firstTry) { c.box = Math.min(c.box + 1, INTERVALS.length - 1); c.firstTry++; }
     else { c.box = 0; c.miss++; }
     c.due = addDays(today(), INTERVALS[c.box]);
+    c.lastSeen = today();
     state.cards[k] = c;
     save();
   }
@@ -121,12 +124,45 @@ EA.progress = (() => {
     return all.sort((a, b) => b.miss - a.miss).slice(0, limit);
   }
 
+  // ---- あいさつ用 ----
+  // 昨日までの連続日数（今日はまだ数えない）
+  function streakUntilYesterday() {
+    const set = new Set(state.days);
+    let n = 0;
+    let d = addDays(today(), -1);
+    while (set.has(d)) { n++; d = addDays(d, -1); }
+    return n;
+  }
+  // 指定日より前で、最後に遊んだ日
+  function lastPlayDayBefore(day) {
+    return state.days.filter(d => d < day).sort().pop() || null;
+  }
+  // その日に出題された単語
+  function seenOn(day) {
+    return Object.entries(state.cards)
+      .filter(([, c]) => c.lastSeen === day)
+      .map(([k]) => { const [sceneId, , wordId] = k.split(':'); return { sceneId, wordId }; })
+      .filter((x, i, a) => a.findIndex(y => y.sceneId === x.sceneId && y.wordId === x.wordId) === i);
+  }
+  const needsGreeting = () => state.settings.greeting !== false && state.greetedOn !== today();
+  function markGreeted() { state.greetedOn = today(); save(); }
+  // 節目のスペシャルステッカーを渡す
+  function claimMilestone(n) {
+    if (state.milestones.includes(n)) return null;
+    const sticker = EA.STICKERS[Math.floor(Math.random() * EA.STICKERS.length)];
+    state.milestones.push(n);
+    state.stickers.push(sticker);
+    save();
+    return sticker;
+  }
+
   function setSetting(name, value) { state.settings[name] = value; save(); }
   function reset() { state = blank(); save(); }
 
   return {
     get state() { return state; },
     today, pickQuestions, record, levelStatus, unlockedLevel, checkUnlock,
-    sessionsToday, canPlay, finishSession, weakWords, setSetting, reset, shuffle
+    sessionsToday, canPlay, finishSession, weakWords, setSetting, reset, shuffle,
+    streakUntilYesterday, lastPlayDayBefore, seenOn, needsGreeting, markGreeted, claimMilestone
   };
 })();
