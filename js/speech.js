@@ -93,7 +93,7 @@ EA.speech = (() => {
         } else {
           u.lang = 'en-US';
           if (voice) u.voice = voice;
-          u.rate = 0.85;
+          u.rate = line.rate || 0.85;
           u.pitch = 1.1;
         }
         u.onend = finish;
@@ -103,7 +103,24 @@ EA.speech = (() => {
     });
   }
 
-  function stop() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+  // 複数行を順番に話す。新しい speakSeq や stop() が呼ばれたら途中でやめる
+  // 最後まで話せたら true を返す。onLine は各行を話し始めるときに呼ばれる（ふきだし表示用）
+  let seqToken = 0;
+  async function speakSeq(lines, onLine) {
+    const my = ++seqToken;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    for (const l of lines) {
+      if (my !== seqToken) return false;
+      if (onLine) onLine(l);
+      await speakLine(l);
+    }
+    return my === seqToken;
+  }
 
-  return { say, tts, chime, speakLine, stop };
+  function stop() {
+    seqToken++;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+  }
+
+  return { say, tts, chime, speakLine, speakSeq, stop };
 })();

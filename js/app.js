@@ -98,7 +98,7 @@ window.EA = window.EA || {};
       <div class="topbar"><button class="back" data-action="quit">✕</button><div class="dots">${dots}</div></div>
       <div class="prompt">${prompt}</div>
       <div class="choices">${choices}</div>
-      <div class="mimi-small" id="mimi">🐰</div>`;
+      <div class="mimi-small" id="mimi"><div class="mimi-bubble" id="mimi-bubble"></div>🐰</div>`;
   }
 
   function result() {
@@ -265,6 +265,35 @@ window.EA = window.EA || {};
     if (game.lv !== 3) setTimeout(() => S.say(game.questions[game.index].word), 350);
   }
 
+  // ---------- ミミの声かけ ----------
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const wordLine = (w, rate) => ({ lang: 'en', text: w.text, audio: rate ? undefined : w.audio, rate });
+
+  // 話している行をミミのふきだしに出す
+  function showBubble(line) {
+    const b = document.getElementById('mimi-bubble');
+    if (!b) return;
+    b.textContent = line.text;
+    b.className = `mimi-bubble show ${line.lang}`;
+    const m = document.getElementById('mimi');
+    m?.classList.remove('talk'); void m?.offsetWidth; m?.classList.add('talk');
+  }
+
+  function cheerLines(q, misses) {
+    const C = EA.CHEERS;
+    const lines = [];
+    if (misses === 1) {
+      lines.push({ lang: 'ja', text: `${pick(C.wrong1)} ${C.hint[game.lv]}` });
+      // Lv2 は単語をゆっくり言って、はじめの音を聞き取りやすくする
+      if (game.lv === 1) lines.push(wordLine(q.word));
+      if (game.lv === 2) lines.push(wordLine(q.word, 0.5));
+    } else {
+      lines.push({ lang: 'ja', text: pick(C.wrong2) });
+      if (game.lv !== 3) lines.push(wordLine(q.word));
+    }
+    return lines;
+  }
+
   function answer(btn) {
     if (game.locked) return;
     const q = game.questions[game.index];
@@ -277,8 +306,17 @@ window.EA = window.EA || {};
       btn.classList.add('correct');
       document.getElementById('mimi')?.classList.add('jump');
       S.chime(true);
-      setTimeout(() => S.say(q.word), 300);
-      setTimeout(next, 1600);
+      // 1回で正解 → 英語でほめる／まちがえたあと正解 → あきらめなかったことをほめる
+      const praise = firstTry
+        ? { lang: 'en', text: pick(EA.CHEERS.correctFirst) }
+        : { lang: 'ja', text: pick(EA.CHEERS.correctRetry) };
+      const thisGame = game;
+      const thisIndex = game.index;
+      setTimeout(() => {
+        S.speakSeq([praise, wordLine(q.word)], showBubble).then(() => {
+          if (game === thisGame && game.index === thisIndex && view.name === 'game') setTimeout(next, 500);
+        });
+      }, 350);
     } else {
       game.misses++;
       btn.classList.add('wrong');
@@ -289,7 +327,14 @@ window.EA = window.EA || {};
         const i = q.choices.findIndex(c => c.ok);
         app.querySelector(`.choice[data-i="${i}"]`)?.classList.add('glow');
       }
-      if (game.lv !== 3) setTimeout(() => S.say(q.word), 500);
+      // 待っている間に正解をタップしていたら、はげましは言わない（ほめ言葉を優先）
+      const misses = game.misses;
+      const thisIndex = game.index;
+      setTimeout(() => {
+        if (!game.locked && game.index === thisIndex && game.misses === misses && view.name === 'game') {
+          S.speakSeq(cheerLines(q, misses), showBubble);
+        }
+      }, 400);
     }
   }
 
@@ -316,7 +361,7 @@ window.EA = window.EA || {};
     else if (a === 'start') startGame(Number(btn.dataset.lv));
     else if (a === 'say') S.say(game.questions[game.index].word);
     else if (a === 'answer') answer(btn);
-    else if (a === 'quit') go('levels', { sceneId: game.scene.id });
+    else if (a === 'quit') { S.stop(); go('levels', { sceneId: game.scene.id }); }
     else if (a === 'parent-gate') go('parentGate', { a: 3 + Math.floor(Math.random() * 7), b: 4 + Math.floor(Math.random() * 6) });
     else if (a === 'gate-check') {
       const v = Number(document.getElementById('gate-input').value);
