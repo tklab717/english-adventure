@@ -16,6 +16,8 @@
 - `data/scenes.js`：シーン・単語・表現・レベル・ステッカー（コンテンツ追加はここだけで済むようにする）
 - `js/progress.js`：記録・出題選択・レベル解放（UI を持たない）
 - `js/speech.js`：読み上げと効果音
+- `js/handwriting.js`：手書きの判定（Lv5・Lv7）。基準を変えたら docs/spec.md も更新
+- `data/greetings.js`・`data/cheers.js`：ミミのセリフ集
 - `js/app.js`：画面描画と進行（`data-action` によるイベント委譲）
 - `css/style.css`：見た目
 

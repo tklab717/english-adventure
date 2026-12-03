@@ -17,7 +17,7 @@ EA.progress = (() => {
     stickers: [],
     greetedOn: null,    // あいさつを見た日
     milestones: [],     // もらった節目ステッカー（日数）
-    settings: { dailyLimit: 3, questionsPerSession: 5, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
+    settings: { dailyLimit: 3, questionsPerSession: 5, writeQuestionsPerSession: 3, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
   });
 
   let state = load();
@@ -52,9 +52,10 @@ EA.progress = (() => {
 
   // 出題する単語を選ぶ：①期限が来た復習 → ②新しい単語 → ③残りからランダム
   function pickQuestions(scene, lv) {
-    const n = state.settings.questionsPerSession;
+    // かくレベル（Lv5以上）は1問が長いので問題数を少なめに
+    const n = lv >= 5 ? state.settings.writeQuestionsPerSession : state.settings.questionsPerSession;
     const t = today();
-    const withCard = scene.words.map(w => ({ w, c: state.cards[key(scene.id, lv, w.id)] }));
+    const withCard = EA.itemsFor(scene, lv).map(w => ({ w, c: state.cards[key(scene.id, lv, w.id)] }));
     const due = shuffle(withCard.filter(x => x.c && x.c.due <= t)).sort((a, b) => a.c.box - b.c.box).map(x => x.w);
     const fresh = withCard.filter(x => !x.c).map(x => x.w);
     const rest = shuffle(withCard.filter(x => x.c && x.c.due > t).map(x => x.w));
@@ -79,24 +80,26 @@ EA.progress = (() => {
   }
 
   function levelStatus(scene, lv) {
-    const total = scene.words.length;
-    const mastered = scene.words.filter(w => (state.cards[key(scene.id, lv, w.id)] || {}).firstTry >= MASTER_FIRST_TRY).length;
+    const items = EA.itemsFor(scene, lv);
+    const total = items.length;
+    const mastered = items.filter(w => (state.cards[key(scene.id, lv, w.id)] || {}).firstTry >= MASTER_FIRST_TRY).length;
     return { mastered, total, ratio: total ? mastered / total : 0 };
   }
 
   const unlockedLevel = sceneId => state.unlocked[sceneId] || 1;
 
-  // レベルクリア判定。新しく開いたら そのレベル番号を返す
-  function checkUnlock(scene, lv) {
-    if (lv !== unlockedLevel(scene.id)) return null;
-    if (lv >= MAX_PLAYABLE_LV()) return null;
-    if (levelStatus(scene, lv).ratio >= CLEAR_RATIO) {
-      state.unlocked[scene.id] = lv + 1;
-      save();
-      return lv + 1;
+  // レベルクリア判定。クリア済みのレベルがあれば順に次を開き、新しく開いた最後のレベル番号を返す
+  // （遊べるレベルを増やしたときも、すでにクリアしていればここで開く）
+  function syncUnlocks(scene) {
+    let opened = null;
+    while (unlockedLevel(scene.id) < MAX_PLAYABLE_LV() && levelStatus(scene, unlockedLevel(scene.id)).ratio >= CLEAR_RATIO) {
+      opened = unlockedLevel(scene.id) + 1;
+      state.unlocked[scene.id] = opened;
     }
-    return null;
+    if (opened) save();
+    return opened;
   }
+  const checkUnlock = scene => syncUnlocks(scene);
 
   const sessionsToday = () => state.sessionsByDay[today()] || 0;
   const canPlay = () => sessionsToday() < state.settings.dailyLimit;
@@ -161,7 +164,7 @@ EA.progress = (() => {
 
   return {
     get state() { return state; },
-    today, pickQuestions, record, levelStatus, unlockedLevel, checkUnlock,
+    today, pickQuestions, record, levelStatus, unlockedLevel, checkUnlock, syncUnlocks,
     sessionsToday, canPlay, finishSession, weakWords, setSetting, reset, shuffle,
     streakUntilYesterday, lastPlayDayBefore, seenOn, needsGreeting, markGreeted, claimMilestone
   };

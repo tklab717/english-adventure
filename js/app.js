@@ -23,8 +23,11 @@ window.EA = window.EA || {};
   function render() {
     const screens = { home, levels, game: gameScreen, result, parentGate, parent, greeting };
     app.innerHTML = screens[view.name]();
-    app.scrollTop = 0;
-    if (view.name === 'game') onQuestionShown();
+    if (view.name !== 'game') app.scrollTop = 0;
+    if (view.name === 'game') {
+      if (modeOf(game.lv) === 'write') setupPad();
+      if (game.shownIndex !== game.index) { game.shownIndex = game.index; onQuestionShown(); }
+    }
   }
 
   function home() {
@@ -56,6 +59,8 @@ window.EA = window.EA || {};
 
   function levels() {
     const scene = sceneById(view.sceneId);
+    // すでにクリアしているレベルがあれば、ここで次のレベルを開く
+    const justOpened = P.syncUnlocks(scene);
     const unlocked = P.unlockedLevel(scene.id);
     const items = EA.LEVELS.map(l => {
       const open = l.ready && l.lv <= unlocked;
@@ -74,31 +79,12 @@ window.EA = window.EA || {};
     const limitMsg = P.canPlay() ? '' : '<p class="notice">きょうは もう おしまい。また あした あそぼうね 🌙</p>';
     return `
       <div class="topbar"><button class="back" data-action="home">← もどる</button><h1>${scene.icon} ${esc(scene.titleJa)}</h1></div>
+      ${justOpened ? `<p class="unlock">🎉 Lv${justOpened}「${esc(levelInfo(justOpened).name)}」が ひらいたよ！</p>` : ''}
       ${limitMsg}
       <h2 class="stage-title">Stage 1 よめる</h2>
       <div class="levels">${items.slice(0, 4).join('')}</div>
       <h2 class="stage-title">Stage 2 かける</h2>
       <div class="levels">${items.slice(4, 8).join('')}</div>`;
-  }
-
-  function gameScreen() {
-    const q = game.questions[game.index];
-    const dots = game.questions.map((_, i) => `<span class="dot ${i < game.index ? 'done' : i === game.index ? 'now' : ''}"></span>`).join('');
-    let prompt = '';
-    if (game.lv === 1) {
-      prompt = `<button class="speaker big" data-action="say">🔊</button><p class="ask">きいて えらぼう</p>`;
-    } else if (game.lv === 2) {
-      prompt = `<div class="picture">${q.word.emoji}</div><button class="speaker" data-action="say">🔊</button><p class="ask">はじめの もじは どれ？</p>`;
-    } else {
-      prompt = `<div class="word">${esc(q.word.text)}</div><p class="ask">よんで えらぼう</p>`;
-    }
-    const choices = q.choices.map((c, i) => `
-      <button class="choice ${game.lv === 2 ? 'letter' : ''}" data-action="answer" data-i="${i}">${game.lv === 2 ? esc(c.label) : c.label}</button>`).join('');
-    return `
-      <div class="topbar"><button class="back" data-action="quit">✕</button><div class="dots">${dots}</div></div>
-      <div class="prompt">${prompt}</div>
-      <div class="choices">${choices}</div>
-      <div class="mimi-small" id="mimi"><div class="mimi-bubble" id="mimi-bubble"></div>🐰</div>`;
   }
 
   function result() {
@@ -207,7 +193,8 @@ window.EA = window.EA || {};
       return `<tr><td>${esc(scene.titleJa)}</td><td>Lv${l.lv} ${esc(l.nameEn)}</td><td>${s.mastered} / ${s.total}</td></tr>`;
     }).join('')).join('');
     const weak = P.weakWords().map(w => {
-      const word = (sceneById(w.sceneId)?.words || []).find(x => x.id === w.wordId);
+      const scene = sceneById(w.sceneId);
+      const word = scene ? EA.itemsFor(scene, w.lv).find(x => x.id === w.wordId) : null;
       return `<li>${word ? word.emoji + ' ' + esc(word.text) : esc(w.wordId)}（Lv${w.lv}・${w.miss}回）</li>`;
     }).join('') || '<li>まだありません</li>';
     const phrases = P.shuffle(EA.SCENES.flatMap(s => s.phrases)).slice(0, 3)
@@ -220,8 +207,8 @@ window.EA = window.EA || {};
         <p>遊んだ回数：${P.sessionsToday()} / ${st.settings.dailyLimit}　続けた日数：${st.days.length}日</p>
       </section>
       <section class="card">
-        <h2>おぼえた単語</h2>
-        <p class="hint">一発正解2回で「おぼえた」。8割で次のレベルが開きます。</p>
+        <h2>おぼえた単語・表現</h2>
+        <p class="hint">一発正解2回で「おぼえた」。8割で次のレベルが開きます。Lv4は表現、ほかは単語の数です。</p>
         <table><tr><th>シーン</th><th>レベル</th><th>おぼえた</th></tr>${rows}</table>
       </section>
       <section class="card"><h2>苦手な単語 トップ5</h2><ul>${weak}</ul></section>
@@ -239,30 +226,135 @@ window.EA = window.EA || {};
   }
 
   // ---------- 遊びの進行 ----------
-  function buildChoices(scene, lv, word) {
+  // レベルごとの遊び方
+  //   choice: 絵や文字を3つから選ぶ（Lv1〜4）
+  //   write : 1文字ずつ書く（Lv5 なぞり書き・Lv7 見本なし）
+  //   tiles : タイルを順に並べる（Lv6 文字・Lv8 ことば）
+  const modeOf = lv => (lv <= 4 ? 'choice' : lv === 5 || lv === 7 ? 'write' : 'tiles');
+
+  // その問題で読み上げるもの（Lv8 は文全体）
+  const sayItem = q => (game.lv === 8 ? { text: q.text } : q.word);
+
+  function gameScreen() {
+    const q = game.questions[game.index];
+    const mode = modeOf(game.lv);
+    const dots = game.questions.map((_, i) => `<span class="dot ${i < game.index ? 'done' : i === game.index ? 'now' : ''}"></span>`).join('');
+    let body = '';
+    if (mode === 'choice') body = choiceBody(q);
+    else if (mode === 'tiles') body = tilesBody(q);
+    else body = writeBody(q);
+    return `
+      <div class="topbar"><button class="back" data-action="quit">✕</button><div class="dots">${dots}</div></div>
+      ${body}
+      <div class="mimi-small" id="mimi"><div class="mimi-bubble" id="mimi-bubble"></div>🐰</div>`;
+  }
+
+  function choiceBody(q) {
+    let prompt = '';
+    if (game.lv === 1) {
+      prompt = `<button class="speaker big" data-action="say">🔊</button><p class="ask">きいて えらぼう</p>`;
+    } else if (game.lv === 2) {
+      prompt = `<div class="picture">${q.word.emoji}</div><button class="speaker" data-action="say">🔊</button><p class="ask">はじめの もじは どれ？</p>`;
+    } else if (game.lv === 3) {
+      prompt = `<div class="word">${esc(q.word.text)}</div><p class="ask">よんで えらぼう</p>`;
+    } else {
+      prompt = `<div class="sentence">${esc(q.word.text)}</div><p class="ask">よんで あう えを えらぼう</p>`;
+    }
+    const choices = q.choices.map((c, i) => `
+      <button class="choice ${game.lv === 2 ? 'letter' : ''}" data-action="answer" data-i="${i}">${game.lv === 2 ? esc(c.label) : c.label}</button>`).join('');
+    return `<div class="prompt">${prompt}</div><div class="choices">${choices}</div>`;
+  }
+
+  function tilesBody(q) {
+    const words = game.lv === 8;
+    const slots = q.tokens.map((t, i) => `<span class="slot ${words ? 'wordslot' : ''} ${i < q.filled ? 'filled' : ''} ${i === q.filled ? 'now' : ''}">${i < q.filled ? esc(t) : ''}</span>`).join('')
+      + (words ? '<span class="period">.</span>' : '');
+    const tiles = q.tiles.map((t, i) => `
+      <button class="tile ${words ? 'wordtile' : ''} ${t.used ? 'used' : ''}" data-action="tile" data-i="${i}" ${t.used ? 'disabled' : ''}>${esc(t.text)}</button>`).join('');
+    return `
+      <div class="prompt compact">
+        <div class="picture">${q.word.emoji}</div>
+        <button class="speaker" data-action="say">🔊</button>
+        <p class="ask">${words ? 'ことばを ならべて ぶんに しよう' : 'もじを ならべよう'}</p>
+      </div>
+      <div class="slots ${words ? 'words' : ''}">${slots}</div>
+      <div class="tiles">${tiles}</div>`;
+  }
+
+  function writeBody(q) {
+    const trace = game.lv === 5;
+    // Lv5 は単語全体を見せる。Lv7 は書けた文字だけ見せる
+    const letters = q.word.text.split('').map((ch, i) => {
+      const cls = i < q.letterIndex ? 'done' : i === q.letterIndex ? 'now' : '';
+      return `<span class="wslot ${cls}">${i < q.letterIndex || trace ? esc(ch) : ''}</span>`;
+    }).join('');
+    return `
+      <div class="write-area">
+        <div class="write-prompt">
+          <div class="picture">${q.word.emoji}</div>
+          <button class="speaker" data-action="say">🔊</button>
+          <div class="wslots">${letters}</div>
+          <p class="ask">${trace ? 'うすい もじを なぞろう' : 'きいて かこう'}</p>
+        </div>
+        <div class="pad-wrap">
+          <canvas id="pad" aria-label="もじを かく ところ"></canvas>
+          <div class="pad-buttons">
+            <button class="pad-btn clear" data-action="pad-clear">けす</button>
+            <button class="pad-btn ok" data-action="pad-check">✓</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // ---------- 問題づくり ----------
+  function buildQuestion(scene, lv, item) {
+    const mode = modeOf(lv);
+    if (mode === 'choice') return { word: item, choices: buildChoices(scene, lv, item) };
+    if (mode === 'write') return { word: item, letterIndex: 0, letterMisses: 0, strokes: [] };
+    // tiles
+    let tokens;
+    if (lv === 6) tokens = item.text.split('');
+    else tokens = pick(EA.SENTENCE_FRAMES)(item);
+    const extra = [];
+    if (lv === 6) {
+      const pool = P.shuffle('abcdefghijklmnopqrstuvwxyz'.split('').filter(ch => !tokens.includes(ch)));
+      extra.push(pool[0], pool[1]);
+    } else {
+      const other = P.shuffle(scene.words.filter(w => w.id !== item.id))[0];
+      if (other) extra.push(other.text);
+    }
+    const tiles = P.shuffle([...tokens, ...extra]).map(text => ({ text, used: false }));
+    const text = lv === 8 ? tokens.join(' ') + '.' : item.text;
+    return { word: item, tokens, tiles, filled: 0, slotMisses: 0, text };
+  }
+
+  function buildChoices(scene, lv, item) {
     if (lv === 2) {
-      const correct = word.text[0];
+      const correct = item.text[0];
       const pool = P.shuffle('abcdefghijklmnoprstuvw'.split('').filter(ch => ch !== correct));
       return P.shuffle([{ label: correct, ok: true }, { label: pool[0], ok: false }, { label: pool[1], ok: false }]);
     }
-    const others = P.shuffle(scene.words.filter(w => w.id !== word.id)).slice(0, 2);
-    return P.shuffle([{ label: word.emoji, ok: true }, ...others.map(w => ({ label: w.emoji, ok: false }))]);
+    const others = P.shuffle(EA.itemsFor(scene, lv).filter(w => w.id !== item.id)).slice(0, 2);
+    return P.shuffle([{ label: item.emoji, ok: true }, ...others.map(w => ({ label: w.emoji, ok: false }))]);
   }
 
   function startGame(lv) {
     if (!P.canPlay()) { go('levels', { sceneId: view.sceneId || game?.scene.id }); return; }
     const scene = sceneById(view.sceneId || view.result?.sceneId);
-    const words = P.pickQuestions(scene, lv);
+    const items = P.pickQuestions(scene, lv);
     game = {
-      scene, lv, index: 0, misses: 0, firstTryCount: 0, locked: false,
-      questions: words.map(w => ({ word: w, choices: buildChoices(scene, lv, w) }))
+      scene, lv, index: 0, misses: 0, firstTryCount: 0, locked: false, shownIndex: -1,
+      questions: items.map(item => buildQuestion(scene, lv, item))
     };
     go('game', { sceneId: scene.id });
   }
 
+  // 新しい問題を表示したとき（同じ問題の描き直しでは呼ばない）
   function onQuestionShown() {
-    // Lv1・Lv2 は自動で読み上げ。Lv3 は文字だけで読む（答えたあとに読み上げ）
-    if (game.lv !== 3) setTimeout(() => S.say(game.questions[game.index].word), 350);
+    // Lv3・Lv4 は文字だけで読む（答えたあとに読み上げ）。ほかは自動で読み上げ
+    if (game.lv === 3 || game.lv === 4) return;
+    const q = game.questions[game.index];
+    setTimeout(() => S.speakSeq([{ lang: 'en', text: sayItem(q).text, audio: sayItem(q).audio }], showBubbleEn), 350);
   }
 
   // ---------- ミミの声かけ ----------
@@ -278,45 +370,69 @@ window.EA = window.EA || {};
     const m = document.getElementById('mimi');
     m?.classList.remove('talk'); void m?.offsetWidth; m?.classList.add('talk');
   }
+  // 問題の読み上げはふきだしに出さない（答えが見えてしまうため）
+  const showBubbleEn = () => {};
 
+  // まちがえたときの声かけ（choice・tiles 共通）
   function cheerLines(q, misses) {
     const C = EA.CHEERS;
+    const lv = game.lv;
     const lines = [];
     if (misses === 1) {
-      lines.push({ lang: 'ja', text: `${pick(C.wrong1)} ${C.hint[game.lv]}` });
-      // Lv2 は単語をゆっくり言って、はじめの音を聞き取りやすくする
-      if (game.lv === 1) lines.push(wordLine(q.word));
-      if (game.lv === 2) lines.push(wordLine(q.word, 0.5));
+      lines.push({ lang: 'ja', text: `${pick(C.wrong1)} ${C.hint[lv]}` });
+      if (lv === 1) lines.push(wordLine(q.word));
+      if (lv === 2 || lv === 6) lines.push(wordLine(q.word, 0.5));   // ゆっくり言って音を聞き取りやすく
+      if (lv === 8) lines.push({ lang: 'en', text: q.text, rate: 0.6 });
     } else {
-      lines.push({ lang: 'ja', text: pick(C.wrong2) });
-      if (game.lv !== 3) lines.push(wordLine(q.word));
+      lines.push({ lang: 'ja', text: pick(modeOf(lv) === 'tiles' ? C.tileGlow : C.wrong2) });
+      if (lv === 1 || lv === 2 || lv === 6) lines.push(wordLine(q.word));
+      if (lv === 4) lines.push(wordLine(q.word, 0.7));   // Lv4 は2回目で文を読んであげる
+      if (lv === 8) lines.push({ lang: 'en', text: q.text });
     }
     return lines;
   }
 
+  // 少し待ってから声かけ。その間に正解していたら言わない（ほめ言葉を優先）
+  function cheerLater(q) {
+    const misses = game.misses;
+    const thisIndex = game.index;
+    setTimeout(() => {
+      if (!game.locked && game.index === thisIndex && game.misses === misses && view.name === 'game') {
+        S.speakSeq(cheerLines(q, q.slotMisses || misses), showBubble);
+      }
+    }, 400);
+  }
+
+  // 問題をクリアしたとき（全モード共通）：ほめる → 読み上げ → 次へ
+  function finishQuestion(q) {
+    game.locked = true;
+    const firstTry = game.misses === 0;
+    if (firstTry) game.firstTryCount++;
+    P.record(game.scene.id, game.lv, q.word.id, firstTry);
+    document.getElementById('mimi')?.classList.add('jump');
+    S.chime(true);
+    // 1回で正解 → 英語でほめる／まちがえたあと正解 → あきらめなかったことをほめる
+    const praise = firstTry
+      ? { lang: 'en', text: pick(EA.CHEERS.correctFirst) }
+      : { lang: 'ja', text: pick(EA.CHEERS.correctRetry) };
+    const say = game.lv === 8 ? { lang: 'en', text: q.text } : wordLine(q.word);
+    const thisGame = game;
+    const thisIndex = game.index;
+    setTimeout(() => {
+      S.speakSeq([praise, say], showBubble).then(() => {
+        if (game === thisGame && game.index === thisIndex && view.name === 'game') setTimeout(next, 500);
+      });
+    }, 350);
+  }
+
+  // ---------- choice（Lv1〜4） ----------
   function answer(btn) {
     if (game.locked) return;
     const q = game.questions[game.index];
     const choice = q.choices[Number(btn.dataset.i)];
     if (choice.ok) {
-      game.locked = true;
-      const firstTry = game.misses === 0;
-      if (firstTry) game.firstTryCount++;
-      P.record(game.scene.id, game.lv, q.word.id, firstTry);
       btn.classList.add('correct');
-      document.getElementById('mimi')?.classList.add('jump');
-      S.chime(true);
-      // 1回で正解 → 英語でほめる／まちがえたあと正解 → あきらめなかったことをほめる
-      const praise = firstTry
-        ? { lang: 'en', text: pick(EA.CHEERS.correctFirst) }
-        : { lang: 'ja', text: pick(EA.CHEERS.correctRetry) };
-      const thisGame = game;
-      const thisIndex = game.index;
-      setTimeout(() => {
-        S.speakSeq([praise, wordLine(q.word)], showBubble).then(() => {
-          if (game === thisGame && game.index === thisIndex && view.name === 'game') setTimeout(next, 500);
-        });
-      }, 350);
+      finishQuestion(q);
     } else {
       game.misses++;
       btn.classList.add('wrong');
@@ -327,15 +443,137 @@ window.EA = window.EA || {};
         const i = q.choices.findIndex(c => c.ok);
         app.querySelector(`.choice[data-i="${i}"]`)?.classList.add('glow');
       }
-      // 待っている間に正解をタップしていたら、はげましは言わない（ほめ言葉を優先）
-      const misses = game.misses;
-      const thisIndex = game.index;
-      setTimeout(() => {
-        if (!game.locked && game.index === thisIndex && game.misses === misses && view.name === 'game') {
-          S.speakSeq(cheerLines(q, misses), showBubble);
-        }
-      }, 400);
+      cheerLater(q);
     }
+  }
+
+  // ---------- tiles（Lv6・Lv8） ----------
+  function tapTile(btn) {
+    if (game.locked) return;
+    const q = game.questions[game.index];
+    const tile = q.tiles[Number(btn.dataset.i)];
+    if (!tile || tile.used) return;
+    if (tile.text === q.tokens[q.filled]) {
+      tile.used = true;
+      q.filled++;
+      q.slotMisses = 0;
+      render();
+      if (q.filled === q.tokens.length) { finishQuestion(q); return; }
+      // 1つ置くごとに、その文字（Lv6 はアルファベットの名前）や単語を読む
+      S.speakSeq([{ lang: 'en', text: game.lv === 6 ? tile.text.toUpperCase() : tile.text }], () => {});
+    } else {
+      game.misses++;
+      q.slotMisses++;
+      btn.classList.remove('wrong'); void btn.offsetWidth; btn.classList.add('wrong');
+      S.chime(false);
+      if (q.slotMisses >= 2) {
+        const i = q.tiles.findIndex(t => !t.used && t.text === q.tokens[q.filled]);
+        app.querySelector(`.tile[data-i="${i}"]`)?.classList.add('glow');
+      }
+      cheerLater(q);
+    }
+  }
+
+  // ---------- write（Lv5・Lv7） ----------
+  let pad = null; // { canvas, ctx, size, lineWidth }
+
+  function setupPad() {
+    const canvas = document.getElementById('pad');
+    if (!canvas) { pad = null; return; }
+    const size = Math.max(240, Math.min(380, app.clientWidth - 48, window.innerHeight - 330));
+    const dpr = window.devicePixelRatio || 1;
+    canvas.style.width = canvas.style.height = size + 'px';
+    canvas.width = canvas.height = Math.round(size * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    pad = { canvas, ctx, size, lineWidth: Math.round(size * 0.065) };
+    const q = game.questions[game.index];
+    let drawing = null;
+    const pos = e => {
+      const r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * size / r.width, y: (e.clientY - r.top) * size / r.height };
+    };
+    canvas.addEventListener('pointerdown', e => {
+      if (game.locked) return;
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      drawing = [pos(e)];
+      q.strokes.push(drawing);
+      drawPad();
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!drawing) return;
+      e.preventDefault();
+      drawing.push(pos(e));
+      drawPad();
+    });
+    const end = () => { drawing = null; };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    drawPad();
+  }
+
+  function drawPad() {
+    if (!pad) return;
+    const q = game.questions[game.index];
+    const H = EA.handwriting;
+    const { ctx, size } = pad;
+    ctx.clearRect(0, 0, size, size);
+    H.drawLines(ctx, size);
+    // Lv5 はいつもお手本を表示。Lv7 は1回まちがえたら表示
+    const letter = q.word.text[q.letterIndex];
+    if (game.lv === 5 || q.letterMisses > 0) H.drawLetter(ctx, letter, size, '#f6d3df');
+    H.drawStrokes(ctx, q.strokes, pad.lineWidth, '#4a3540');
+  }
+
+  function padClear() {
+    const q = game.questions[game.index];
+    q.strokes = [];
+    drawPad();
+  }
+
+  function padCheck() {
+    if (game.locked || !pad) return;
+    const q = game.questions[game.index];
+    if (!q.strokes.length) { S.speakSeq([{ lang: 'ja', text: EA.CHEERS.write.empty }], showBubble); return; }
+    const letter = q.word.text[q.letterIndex];
+    const res = EA.handwriting.judge(letter, q.strokes, pad.size, pad.lineWidth, game.lv === 5 ? 'trace' : 'free');
+    if (res.pass) {
+      acceptLetter(q, [{ lang: 'en', text: pick(['Good!', 'Nice!', 'Yes!', 'Great!']) }]);
+      return;
+    }
+    game.misses++;
+    q.letterMisses++;
+    S.chime(false);
+    if (q.letterMisses >= 2) {
+      // 2回めでも形が合わなければ、がんばりを認めて次の文字へ（必ず先へ進める）
+      acceptLetter(q, [{ lang: 'ja', text: pick(EA.CHEERS.write.accept) }]);
+      return;
+    }
+    q.strokes = [];
+    drawPad();
+    const hint = game.lv === 5 ? EA.CHEERS.write.retry5 : EA.CHEERS.write.retry7;
+    S.speakSeq([{ lang: 'ja', text: `${pick(EA.CHEERS.wrong1)} ${hint}` }], showBubble);
+  }
+
+  // 1文字書けた → 次の文字へ。最後の文字なら問題クリア
+  function acceptLetter(q, lines) {
+    const letter = q.word.text[q.letterIndex];
+    q.letterIndex++;
+    q.letterMisses = 0;
+    q.strokes = [];
+    if (q.letterIndex >= q.word.text.length) {
+      render();
+      finishQuestion(q);
+      return;
+    }
+    S.chime(true);
+    game.locked = true;
+    S.speakSeq([...lines, { lang: 'en', text: letter.toUpperCase() }], showBubble).then(() => {
+      if (view.name !== 'game') return;
+      game.locked = false;
+      render();
+    });
   }
 
   function next() {
@@ -359,8 +597,11 @@ window.EA = window.EA || {};
     if (a === 'home') go('home');
     else if (a === 'open-scene') go('levels', { sceneId: btn.dataset.scene });
     else if (a === 'start') startGame(Number(btn.dataset.lv));
-    else if (a === 'say') S.say(game.questions[game.index].word);
+    else if (a === 'say') S.say(sayItem(game.questions[game.index]));
     else if (a === 'answer') answer(btn);
+    else if (a === 'tile') tapTile(btn);
+    else if (a === 'pad-clear') padClear();
+    else if (a === 'pad-check') padCheck();
     else if (a === 'quit') { S.stop(); go('levels', { sceneId: game.scene.id }); }
     else if (a === 'parent-gate') go('parentGate', { a: 3 + Math.floor(Math.random() * 7), b: 4 + Math.floor(Math.random() * 6) });
     else if (a === 'gate-check') {

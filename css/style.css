@@ -128,6 +128,50 @@ h2 small { color: var(--quiet); font-weight: normal; font-size: 15px; margin-lef
 .secondary { background: var(--card); }
 .danger { background: var(--card); color: var(--red); font-size: 16px; padding: 10px 20px; }
 
+/* Lv4 文を読む */
+.sentence { font-size: 52px; font-weight: 700; text-align: center; line-height: 1.3; font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", sans-serif; }
+
+/* Lv6・Lv8 ならべる */
+.prompt.compact { margin: 4px 0 16px; }
+.prompt.compact .picture { font-size: 96px; }
+.slots { display: flex; justify-content: center; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
+.slot {
+  width: 64px; height: 76px; border-bottom: 5px solid var(--pink-soft); display: flex; align-items: center; justify-content: center;
+  font-size: 52px; font-weight: 700; font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", sans-serif;
+}
+.slot.now { border-bottom-color: var(--yellow); }
+.slot.filled { border-bottom-color: var(--mint); animation: pop .35s ease; }
+.slot.wordslot { width: auto; min-width: 110px; padding: 0 8px; font-size: 40px; }
+.period { font-size: 48px; font-weight: 700; padding-bottom: 6px; }
+.tiles { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.tile {
+  min-width: 84px; height: 84px; padding: 0 16px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow);
+  font-size: 48px; font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", sans-serif; border: 4px solid transparent;
+}
+.tile.wordtile { font-size: 34px; min-width: 110px; }
+.tile:active { transform: scale(.95); }
+.tile.used { visibility: hidden; }
+.tile.wrong { animation: shake .4s ease; }
+.tile.glow { border-color: var(--yellow); animation: glow 1s ease-in-out infinite; }
+
+/* Lv5・Lv7 かく */
+.write-area { display: flex; gap: 24px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.write-prompt { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 220px; }
+.write-prompt .picture { font-size: 90px; }
+.wslots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 360px; }
+.wslot {
+  width: 40px; height: 52px; border-bottom: 4px solid var(--pink-soft); display: flex; align-items: center; justify-content: center;
+  font-size: 34px; color: var(--quiet); font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", sans-serif;
+}
+.wslot.done { color: var(--ink); font-weight: 700; border-bottom-color: var(--mint); }
+.wslot.now { border-bottom-color: var(--yellow); color: var(--pink); font-weight: 700; }
+.pad-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#pad { background: #fff; border-radius: 28px; box-shadow: var(--shadow); touch-action: none; border: 4px solid var(--pink-soft); }
+.pad-buttons { display: flex; gap: 16px; }
+.pad-btn { border-radius: 999px; padding: 12px 28px; font-size: 22px; box-shadow: var(--shadow); min-width: 110px; }
+.pad-btn.clear { background: var(--card); }
+.pad-btn.ok { background: var(--mint); color: #fff; font-size: 30px; font-weight: 700; }
+
 /* ミミのあいさつ */
 button.mimi { background: none; padding: 0; }
 .greet { display: flex; flex-direction: column; align-items: center; gap: 20px; padding-top: 40px; text-align: center; }
@@ -178,6 +222,9 @@ select { font-size: 18px; padding: 6px 10px; border-radius: 10px; }
 @keyframes jump { 50% { transform: translateY(-40px) rotate(-10deg); } }
 
 @media (max-width: 600px) {
+  .sentence { font-size: 36px; }
+  .tile { font-size: 36px; min-width: 64px; height: 68px; }
+  .slot { width: 46px; height: 60px; font-size: 38px; }
   .choice { font-size: 64px; }
   .choice.letter { font-size: 72px; }
   .word { font-size: 56px; }
