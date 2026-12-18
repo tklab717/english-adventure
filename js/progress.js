@@ -17,7 +17,7 @@ EA.progress = (() => {
     stickers: [],
     greetedOn: null,    // あいさつを見た日
     milestones: [],     // もらった節目ステッカー（日数）
-    settings: { dailyLimit: 3, questionsPerSession: 5, writeQuestionsPerSession: 3, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
+    settings: { dailyLimit: 3, questionsPerSession: 5, writeQuestionsPerSession: 3, handwritingQuestionsPerSession: 2, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
   });
 
   let state = load();
@@ -52,8 +52,9 @@ EA.progress = (() => {
 
   // 出題する単語を選ぶ：①期限が来た復習 → ②新しい単語 → ③残りからランダム
   function pickQuestions(scene, lv) {
-    // かくレベル（Lv5以上）は1問が長いので問題数を少なめに
-    const n = lv >= 5 ? state.settings.writeQuestionsPerSession : state.settings.questionsPerSession;
+    // Lv5以上は1問が長いので問題数を少なめに。手で書く Lv5・Lv7 はさらに少なく
+    const st = state.settings;
+    const n = (lv === 5 || lv === 7) ? st.handwritingQuestionsPerSession : lv >= 5 ? st.writeQuestionsPerSession : st.questionsPerSession;
     const t = today();
     const withCard = EA.itemsFor(scene, lv).map(w => ({ w, c: state.cards[key(scene.id, lv, w.id)] }));
     const due = shuffle(withCard.filter(x => x.c && x.c.due <= t)).sort((a, b) => a.c.box - b.c.box).map(x => x.w);

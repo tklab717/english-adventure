@@ -52,8 +52,14 @@ EA.LEVELS = [
   { lv: 8, stage: 2, name: 'ぶんをかく',     nameEn: 'Write Sentences', desc: 'にっきを かこう',      ready: true }
 ];
 
-// レベルごとに使う題材（Lv4 は表現、ほかは単語）
-EA.itemsFor = (scene, lv) => (lv === 4 ? scene.phrases : scene.words);
+// レベルごとに使う題材（Lv4 は表現、Lv5・Lv7 は短い単語、ほかは単語）
+// かくレベル（Lv5 なぞり書き・Lv7 単語を書く）は、長い単語だと退屈になるので短い単語だけ使う
+EA.WRITE_MAX_LETTERS = 5;
+EA.itemsFor = (scene, lv) => {
+  if (lv === 4) return scene.phrases;
+  if (lv === 5 || lv === 7) return scene.words.filter(w => w.text.length <= EA.WRITE_MAX_LETTERS);
+  return scene.words;
+};
 
 // Lv8 の文の型。単語 w から単語の並び（ピリオドなし）を作る
 EA.SENTENCE_FRAMES = [

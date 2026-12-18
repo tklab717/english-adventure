@@ -476,6 +476,9 @@ window.EA = window.EA || {};
 
   // ---------- write（Lv5・Lv7） ----------
   let pad = null; // { canvas, ctx, size, lineWidth }
+  let autoTimer = null;
+  const AUTO_CHECK_MS = 450;   // 指を離してから自動で判定するまでの時間（続けて書く画数のための待ち）
+  const AUTO_HINT_STROKES = 4; // この画数を書いても合格しなければ、自動でヒントを出す
 
   function setupPad() {
     const canvas = document.getElementById('pad');
@@ -496,6 +499,7 @@ window.EA = window.EA || {};
     canvas.addEventListener('pointerdown', e => {
       if (game.locked) return;
       e.preventDefault();
+      clearTimeout(autoTimer);
       canvas.setPointerCapture(e.pointerId);
       drawing = [pos(e)];
       q.strokes.push(drawing);
@@ -507,7 +511,13 @@ window.EA = window.EA || {};
       drawing.push(pos(e));
       drawPad();
     });
-    const end = () => { drawing = null; };
+    // 指を離したら少し待って自動判定（✓ を押さなくても、書けたら次の文字へ進む）
+    const end = () => {
+      if (!drawing) return;
+      drawing = null;
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(autoCheck, AUTO_CHECK_MS);
+    };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
     drawPad();
@@ -532,16 +542,26 @@ window.EA = window.EA || {};
     drawPad();
   }
 
+  // 自動判定：合格なら次の文字へ。合格しないうちは待つ（まちがいには数えない）
+  // ただし何画も書いて合格しないときは、✓ を押したのと同じ扱いでヒントを出す
+  function autoCheck() {
+    if (game.locked || !pad || view.name !== 'game') return;
+    const q = game.questions[game.index];
+    if (!q.strokes || !q.strokes.length) return;
+    const letter = q.word.text[q.letterIndex];
+    const res = EA.handwriting.judge(letter, q.strokes, pad.size, pad.lineWidth, game.lv === 5 ? 'trace' : 'free');
+    if (res.pass) acceptLetter(q);
+    else if (q.strokes.length >= AUTO_HINT_STROKES) padCheck();
+  }
+
   function padCheck() {
+    clearTimeout(autoTimer);
     if (game.locked || !pad) return;
     const q = game.questions[game.index];
     if (!q.strokes.length) { S.speakSeq([{ lang: 'ja', text: EA.CHEERS.write.empty }], showBubble); return; }
     const letter = q.word.text[q.letterIndex];
     const res = EA.handwriting.judge(letter, q.strokes, pad.size, pad.lineWidth, game.lv === 5 ? 'trace' : 'free');
-    if (res.pass) {
-      acceptLetter(q, [{ lang: 'en', text: pick(['Good!', 'Nice!', 'Yes!', 'Great!']) }]);
-      return;
-    }
+    if (res.pass) { acceptLetter(q); return; }
     game.misses++;
     q.letterMisses++;
     S.chime(false);
@@ -556,8 +576,10 @@ window.EA = window.EA || {};
     S.speakSeq([{ lang: 'ja', text: `${pick(EA.CHEERS.wrong1)} ${hint}` }], showBubble);
   }
 
-  // 1文字書けた → 次の文字へ。最後の文字なら問題クリア
-  function acceptLetter(q, lines) {
+  // 1文字書けた → すぐ次の文字へ（読み上げの終わりは待たない）。最後の文字なら問題クリア
+  // lines = 2回目の不合格で先へ進むときの、はげましのことば
+  function acceptLetter(q, lines = []) {
+    clearTimeout(autoTimer);
     const letter = q.word.text[q.letterIndex];
     q.letterIndex++;
     q.letterMisses = 0;
@@ -569,11 +591,14 @@ window.EA = window.EA || {};
     }
     S.chime(true);
     game.locked = true;
-    S.speakSeq([...lines, { lang: 'en', text: letter.toUpperCase() }], showBubble).then(() => {
-      if (view.name !== 'game') return;
+    // 書けた文字の名前（エー、ビー…）だけ言う。はげましがあるときはその後に
+    S.speakSeq([{ lang: 'en', text: letter.toUpperCase() }, ...lines], showBubble);
+    const thisGame = game;
+    setTimeout(() => {
+      if (view.name !== 'game' || game !== thisGame) return;
       game.locked = false;
       render();
-    });
+    }, 550);
   }
 
   function next() {
