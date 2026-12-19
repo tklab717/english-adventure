@@ -65,7 +65,7 @@ window.EA = window.EA || {};
     const items = EA.LEVELS.map(l => {
       const open = l.ready && l.lv <= unlocked;
       const status = P.levelStatus(scene, l.lv);
-      const pct = Math.round(status.ratio * 100);
+      const pct = Math.round(status.progress * 100);
       const badge = !l.ready ? 'もうすぐ' : (open ? `${status.mastered}/${status.total}` : '🔒');
       return `
         <button class="level ${open ? '' : 'locked'} stage${l.stage}" data-action="${open ? 'start' : 'noop'}" data-lv="${l.lv}">
@@ -186,11 +186,32 @@ window.EA = window.EA || {};
       </div>`;
   }
 
+  // かく練習の判定のようす（最近60回）。合格率が低い・よく落ちる文字があれば基準を見直す目安
+  function handwritingSummary() {
+    const log = P.state.handwritingLog || [];
+    if (!log.length) return '';
+    const rows = [5, 7].map(lv => {
+      const xs = log.filter(x => x.lv === lv);
+      if (!xs.length) return '';
+      const ok = xs.filter(x => x.pass).length;
+      return `<tr><td>Lv${lv} ${esc(levelInfo(lv).nameEn)}</td><td>${ok} / ${xs.length}（${Math.round(ok / xs.length * 100)}%）</td></tr>`;
+    }).join('');
+    const fails = {};
+    log.filter(x => !x.pass).forEach(x => { fails[x.letter] = (fails[x.letter] || 0) + 1; });
+    const top = Object.entries(fails).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([l, n]) => `${esc(l)}（${n}回）`).join('、') || 'なし';
+    return `
+      <section class="card">
+        <h2>書く練習の判定（最近${log.length}回）</h2>
+        <table><tr><th>レベル</th><th>合格</th></tr>${rows}</table>
+        <p class="hint">判定に落ちやすい文字：${top}</p>
+      </section>`;
+  }
+
   function parent() {
     const st = P.state;
     const rows = EA.SCENES.map(scene => EA.LEVELS.filter(l => l.ready).map(l => {
       const s = P.levelStatus(scene, l.lv);
-      return `<tr><td>${esc(scene.titleJa)}</td><td>Lv${l.lv} ${esc(l.nameEn)}</td><td>${s.mastered} / ${s.total}</td></tr>`;
+      return `<tr><td>${esc(scene.titleJa)}</td><td>Lv${l.lv} ${esc(l.nameEn)}</td><td>${s.mastered} / ${s.total}</td><td>${s.once}</td></tr>`;
     }).join('')).join('');
     const weak = P.weakWords().map(w => {
       const scene = sceneById(w.sceneId);
@@ -208,10 +229,11 @@ window.EA = window.EA || {};
       </section>
       <section class="card">
         <h2>おぼえた単語・表現</h2>
-        <p class="hint">一発正解2回で「おぼえた」。8割で次のレベルが開きます。Lv4は表現、ほかは単語の数です。</p>
-        <table><tr><th>シーン</th><th>レベル</th><th>おぼえた</th></tr>${rows}</table>
+        <p class="hint">一発正解2回で「おぼえた」（成功した単語は次の日以降に再出題）。8割で次のレベルが開きます。「あと1回」は1回できた数。Lv4は表現、ほかは単語の数です。</p>
+        <table><tr><th>シーン</th><th>レベル</th><th>おぼえた</th><th>あと1回</th></tr>${rows}</table>
       </section>
       <section class="card"><h2>苦手な単語 トップ5</h2><ul>${weak}</ul></section>
+      ${handwritingSummary()}
       <section class="card"><h2>今日おうちで使えるフレーズ</h2><ul>${phrases}</ul></section>
       <section class="card">
         <h2>設定</h2>
@@ -310,7 +332,7 @@ window.EA = window.EA || {};
   function buildQuestion(scene, lv, item) {
     const mode = modeOf(lv);
     if (mode === 'choice') return { word: item, choices: buildChoices(scene, lv, item) };
-    if (mode === 'write') return { word: item, letterIndex: 0, letterMisses: 0, strokes: [] };
+    if (mode === 'write') return { word: item, letterIndex: 0, letterMisses: 0, strokes: [], rescued: false };
     // tiles
     let tokens;
     if (lv === 6) tokens = item.text.split('');
@@ -406,7 +428,9 @@ window.EA = window.EA || {};
   // 問題をクリアしたとき（全モード共通）：ほめる → 読み上げ → 次へ
   function finishQuestion(q) {
     game.locked = true;
-    const firstTry = game.misses === 0;
+    // かくレベルは文字数が多いので「1文字につき1回までのやり直しはOK」。
+    // 2回目も合格せず、がんばりを認めて先へ進めた文字があったときだけ「まちがえた」扱い
+    const firstTry = modeOf(game.lv) === 'write' ? !q.rescued : game.misses === 0;
     if (firstTry) game.firstTryCount++;
     P.record(game.scene.id, game.lv, q.word.id, firstTry);
     document.getElementById('mimi')?.classList.add('jump');
@@ -550,8 +574,12 @@ window.EA = window.EA || {};
     if (!q.strokes || !q.strokes.length) return;
     const letter = q.word.text[q.letterIndex];
     const res = EA.handwriting.judge(letter, q.strokes, pad.size, pad.lineWidth, game.lv === 5 ? 'trace' : 'free');
-    if (res.pass) acceptLetter(q);
+    if (res.pass) { logJudge(letter, res); acceptLetter(q); }
     else if (q.strokes.length >= AUTO_HINT_STROKES) padCheck();
+  }
+
+  function logJudge(letter, res) {
+    P.logHandwriting({ lv: game.lv, letter, pass: res.pass, r: Math.round(res.recall * 100) / 100, p: Math.round(res.precision * 100) / 100 });
   }
 
   function padCheck() {
@@ -561,12 +589,14 @@ window.EA = window.EA || {};
     if (!q.strokes.length) { S.speakSeq([{ lang: 'ja', text: EA.CHEERS.write.empty }], showBubble); return; }
     const letter = q.word.text[q.letterIndex];
     const res = EA.handwriting.judge(letter, q.strokes, pad.size, pad.lineWidth, game.lv === 5 ? 'trace' : 'free');
+    logJudge(letter, res);
     if (res.pass) { acceptLetter(q); return; }
     game.misses++;
     q.letterMisses++;
     S.chime(false);
     if (q.letterMisses >= 2) {
       // 2回めでも形が合わなければ、がんばりを認めて次の文字へ（必ず先へ進める）
+      q.rescued = true;
       acceptLetter(q, [{ lang: 'ja', text: pick(EA.CHEERS.write.accept) }]);
       return;
     }

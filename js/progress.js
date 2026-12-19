@@ -17,6 +17,7 @@ EA.progress = (() => {
     stickers: [],
     greetedOn: null,    // あいさつを見た日
     milestones: [],     // もらった節目ステッカー（日数）
+    handwritingLog: [], // かく練習の判定記録（最新60件）。基準の調整用
     settings: { dailyLimit: 3, questionsPerSession: 5, writeQuestionsPerSession: 3, handwritingQuestionsPerSession: 2, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
   });
 
@@ -83,8 +84,14 @@ EA.progress = (() => {
   function levelStatus(scene, lv) {
     const items = EA.itemsFor(scene, lv);
     const total = items.length;
-    const mastered = items.filter(w => (state.cards[key(scene.id, lv, w.id)] || {}).firstTry >= MASTER_FIRST_TRY).length;
-    return { mastered, total, ratio: total ? mastered / total : 0 };
+    const counts = items.map(w => (state.cards[key(scene.id, lv, w.id)] || {}).firstTry || 0);
+    const mastered = counts.filter(n => n >= MASTER_FIRST_TRY).length;
+    const once = counts.filter(n => n === 1).length;   // 1回できた（あと1回で「おぼえた」）
+    // 進み具合：1回できるごとに少しずつ進む（2回で1語ぶん）。成功した単語は次の日以降まで出ないので、
+    // 「おぼえた」の数だけだと最初の数回は 0 のままに見えてしまうため
+    const points = counts.reduce((a, n) => a + Math.min(n, MASTER_FIRST_TRY), 0);
+    const progress = total ? points / (total * MASTER_FIRST_TRY) : 0;
+    return { mastered, once, total, ratio: total ? mastered / total : 0, progress };
   }
 
   const unlockedLevel = sceneId => state.unlocked[sceneId] || 1;
@@ -117,6 +124,13 @@ EA.progress = (() => {
   }
 
   // 苦手な単語（まちがいが多い順）
+  // かく練習の判定を記録（おうちのひと画面で合格率を見て、基準の調整に使う）
+  function logHandwriting(entry) {
+    state.handwritingLog.push({ day: today(), ...entry });
+    if (state.handwritingLog.length > 60) state.handwritingLog = state.handwritingLog.slice(-60);
+    save();
+  }
+
   function weakWords(limit = 5) {
     const all = [];
     for (const [k, c] of Object.entries(state.cards)) {
@@ -167,6 +181,6 @@ EA.progress = (() => {
     get state() { return state; },
     today, pickQuestions, record, levelStatus, unlockedLevel, checkUnlock, syncUnlocks,
     sessionsToday, canPlay, finishSession, weakWords, setSetting, reset, shuffle,
-    streakUntilYesterday, lastPlayDayBefore, seenOn, needsGreeting, markGreeted, claimMilestone
+    logHandwriting, streakUntilYesterday, lastPlayDayBefore, seenOn, needsGreeting, markGreeted, claimMilestone
   };
 })();
