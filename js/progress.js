@@ -18,7 +18,7 @@ EA.progress = (() => {
     greetedOn: null,    // あいさつを見た日
     milestones: [],     // もらった節目ステッカー（日数）
     handwritingLog: [], // かく練習の判定記録（最新60件）。基準の調整用
-    settings: { dailyLimit: 3, questionsPerSession: 5, writeQuestionsPerSession: 3, handwritingQuestionsPerSession: 2, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
+    settings: { dailyLimit: 3, questionsPerSession: 5, writeQuestionsPerSession: 3, handwritingQuestionsPerSession: 2, traceMode: 'first', traceQuestionsPerSession: 3, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
   });
 
   let state = load();
@@ -55,7 +55,10 @@ EA.progress = (() => {
   function pickQuestions(scene, lv) {
     // Lv5以上は1問が長いので問題数を少なめに。手で書く Lv5・Lv7 はさらに少なく
     const st = state.settings;
-    const n = (lv === 5 || lv === 7) ? st.handwritingQuestionsPerSession : lv >= 5 ? st.writeQuestionsPerSession : st.questionsPerSession;
+    // Lv5 なぞり書きは、はじめの1文字だけなぞるモード（初期値）なら1問が短いので3問
+    const n = lv === 5 && st.traceMode !== 'word' ? st.traceQuestionsPerSession
+      : (lv === 5 || lv === 7) ? st.handwritingQuestionsPerSession
+      : lv >= 5 ? st.writeQuestionsPerSession : st.questionsPerSession;
     const t = today();
     const withCard = EA.itemsFor(scene, lv).map(w => ({ w, c: state.cards[key(scene.id, lv, w.id)] }));
     const due = shuffle(withCard.filter(x => x.c && x.c.due <= t)).sort((a, b) => a.c.box - b.c.box).map(x => x.w);

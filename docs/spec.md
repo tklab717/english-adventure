@@ -17,7 +17,7 @@
 | 2 | 1 読める | 音と文字 | 絵と音から、はじめの文字を選ぶ | 単語 | 実装済 |
 | 3 | 1 読める | 単語を読む | 文字だけ見て絵を選ぶ | 単語 | 実装済 |
 | 4 | 1 読める | 文を読む | 短い文を読んで、合う絵を選ぶ（音なし。2回まちがえると読み上げ） | 表現 | 実装済 |
-| 5 | 2 書ける | なぞり書き | うすいお手本を指でなぞる（1文字ずつ。なぞれたら自動で次の文字へ） | 短い単語（5文字以下） | 実装済 |
+| 5 | 2 書ける | なぞり書き | 単語の「はじめの1文字」だけ、うすいお手本を指でなぞる（なぞれたら自動で次へ）。設定で単語ぜんぶにもできる | 単語（単語ぜんぶモードは5文字以下） | 実装済 |
 | 6 | 2 書ける | 文字を並べる | 文字タイルを順に並べて単語を完成（ダミー2枚） | 単語 | 実装済 |
 | 7 | 2 書ける | 単語を書く | 音を聞いて、お手本なしで1文字ずつ書く（書けたら自動で次の文字へ） | 短い単語（5文字以下） | 実装済 |
 | 8 | 2 書ける | 文を書く | 単語タイルを並べて文を作る（ダミー1枚） | 単語＋文の型 | 実装済 |
@@ -25,8 +25,9 @@
 - 進み具合のバーは、1回できるごとに少しずつ進む（2回で1語ぶん）。成功した単語は次の日以降まで出ないので、
   「おぼえた」の数だけだと最初の数回は 0 のままに見えるため。おうちのひと画面には「あと1回」の数も出す
 - どのレベルも「シーンの8割をおぼえる」で次が開く。遊べるレベルを増やしたときも、クリア済みなら自動で開く
-- 1回の問題数：Lv1〜4 は5問、Lv6・Lv8 は3問、手で書く Lv5・Lv7 は2問（1回1分前後）
-- Lv5・Lv7 は長い単語だと退屈になるので、5文字以下の単語だけ使う（`EA.WRITE_MAX_LETTERS`）
+- 1回の問題数：Lv1〜4 は5問、Lv6・Lv8 は3問、Lv5 は3問（1問1文字なので30秒〜1分）、Lv7 は2問
+- Lv5 は朝の短い時間でも終わるよう、初期設定で「はじめの1文字だけなぞる」。おうちのひと画面で「単語ぜんぶ（1回2問）」に切り替えられる（`settings.traceMode`: 'first' | 'word'）
+- Lv7 と、Lv5 の単語ぜんぶモードは、長い単語だと退屈になるので5文字以下の単語だけ使う（`EA.WRITE_MAX_LETTERS`）
 - Lv8 の文の型（data/scenes.js の `SENTENCE_FRAMES`）：Look at the ___. / This is (a/an) ___. / I want (a/an) ___.
   冠詞は単語ごとの `art`（a / an / なし）で決まる
 - 1日記（Phase 3 の残り）は未実装
@@ -120,7 +121,7 @@
   stickers: ['🌸'],
   greetedOn: 'YYYY-MM-DD',
   milestones: [7],
-  settings: { dailyLimit: 3, questionsPerSession: 5, writeQuestionsPerSession: 3, handwritingQuestionsPerSession: 2, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
+  settings: { dailyLimit: 3, questionsPerSession: 5, writeQuestionsPerSession: 3, handwritingQuestionsPerSession: 2, traceMode: 'first', traceQuestionsPerSession: 3, greeting: true, childName: 'Ayano', childNameJa: 'あやのちゃん' }
 }
 ```
 

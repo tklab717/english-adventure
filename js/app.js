@@ -238,6 +238,11 @@ window.EA = window.EA || {};
       <section class="card">
         <h2>設定</h2>
         <label>1日の上限 <select data-action="limit">${limitOptions}</select></label>
+        <h3>なぞり書き（Lv5）</h3>
+        <label>なぞる文字 <select data-action="set-trace-mode">
+          <option value="first" ${st.settings.traceMode !== 'word' ? 'selected' : ''}>はじめの1文字（短い・1回3問）</option>
+          <option value="word" ${st.settings.traceMode === 'word' ? 'selected' : ''}>単語ぜんぶ（長い・1回2問）</option>
+        </select></label>
         <h3>ミミのあいさつ</h3>
         <label class="check"><input type="checkbox" data-action="set-greeting" ${st.settings.greeting !== false ? 'checked' : ''}> 1日のはじめにミミがあいさつする</label>
         <label>呼び名（英語） <input type="text" data-action="set-name" value="${esc(st.settings.childName)}"></label>
@@ -316,7 +321,7 @@ window.EA = window.EA || {};
           <div class="picture">${q.word.emoji}</div>
           <button class="speaker" data-action="say">🔊</button>
           <div class="wslots">${letters}</div>
-          <p class="ask">${trace ? 'うすい もじを なぞろう' : 'きいて かこう'}</p>
+          <p class="ask">${!trace ? 'きいて かこう' : q.endIndex === 1 ? 'はじめの もじを なぞろう' : 'うすい もじを なぞろう'}</p>
         </div>
         <div class="pad-wrap">
           <canvas id="pad" aria-label="もじを かく ところ"></canvas>
@@ -332,7 +337,11 @@ window.EA = window.EA || {};
   function buildQuestion(scene, lv, item) {
     const mode = modeOf(lv);
     if (mode === 'choice') return { word: item, choices: buildChoices(scene, lv, item) };
-    if (mode === 'write') return { word: item, letterIndex: 0, letterMisses: 0, strokes: [], rescued: false };
+    if (mode === 'write') {
+      // Lv5 は初期設定で「はじめの1文字だけなぞる」（朝の短い時間でも終わるように）
+      const firstOnly = lv === 5 && P.state.settings.traceMode !== 'word';
+      return { word: item, letterIndex: 0, endIndex: firstOnly ? 1 : item.text.length, letterMisses: 0, strokes: [], rescued: false };
+    }
     // tiles
     let tokens;
     if (lv === 6) tokens = item.text.split('');
@@ -614,7 +623,7 @@ window.EA = window.EA || {};
     q.letterIndex++;
     q.letterMisses = 0;
     q.strokes = [];
-    if (q.letterIndex >= q.word.text.length) {
+    if (q.letterIndex >= q.endIndex) {
       render();
       finishQuestion(q);
       return;
@@ -674,6 +683,7 @@ window.EA = window.EA || {};
     const a = e.target.dataset.action;
     if (a === 'limit') P.setSetting('dailyLimit', Number(e.target.value));
     else if (a === 'set-greeting') P.setSetting('greeting', e.target.checked);
+    else if (a === 'set-trace-mode') P.setSetting('traceMode', e.target.value);
     else if (a === 'set-name') P.setSetting('childName', e.target.value.trim());
     else if (a === 'set-name-ja') P.setSetting('childNameJa', e.target.value.trim());
   });

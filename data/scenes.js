@@ -57,6 +57,8 @@ EA.LEVELS = [
 EA.WRITE_MAX_LETTERS = 5;
 EA.itemsFor = (scene, lv) => {
   if (lv === 4) return scene.phrases;
+  // Lv5 を「はじめの1文字だけなぞる」モードで遊ぶときは、長い単語でもよいので全部の単語を使う
+  if (lv === 5 && EA.progress && EA.progress.state.settings.traceMode !== 'word') return scene.words;
   if (lv === 5 || lv === 7) return scene.words.filter(w => w.text.length <= EA.WRITE_MAX_LETTERS);
   return scene.words;
 };
